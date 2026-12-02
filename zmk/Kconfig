@@ -1,0 +1,106 @@
+rsource "drivers/usb/Kconfig"
+rsource "drivers/bluetooth/Kconfig"
+rsource "drivers/sensor/Kconfig"
+rsource "drivers/watchdog/Kconfig"
+
+config BOOT_DIAG
+	bool "Boot diagnostic (.noinit SRAM buffer + PA7 SWS restore)"
+	default n
+	help
+	  Records boot stage codes to a .noinit SRAM buffer and restores PA7
+	  to SWS at POST_KERNEL so ESP32 SWS debugging remains accessible.
+
+config BOOT_DIAG_GPIO
+	bool "Boot diagnostic GPIO heartbeat (PD7 — DO NOT enable on CIDOO V75 Plus)"
+	default n
+	depends on BOOT_DIAG
+	help
+	  PD7 is wired to the 3-position mode switch on CIDOO V75 Plus.
+	  Keep disabled on CIDOO V75 Plus!
+
+config RAINY75_MCUBOOT_MANUAL_CONFIRM
+	bool "Test image: do not confirm the image automatically"
+	depends on IMG_MANAGER
+	help
+	  For risky test images: disables automatic confirmation and turns off
+	  WDT so any reset reverts to the previous MCUboot slot.
+
+config FLASH_MGMT
+	bool "Raw flash management via mcumgr (group 64)"
+	default n
+	depends on MCUMGR && FLASH
+	help
+	  Enables USB CDC-ACM stock firmware restore via mcumgr group 64.
+	  Protected region >= 0xFE000 is always refused.
+
+config OPENLL_MGMT
+	bool "Open BLE controller stats via mcumgr (group 66)"
+	default n
+	depends on MCUMGR && BT_HCI_B91_CTLR_OPEN
+	select MCUMGR_SMP_CBOR_MIN_ENCODING_LEVEL_3 if ZCBOR_CANONICAL
+
+config RAINY75_BLE_OPEN_PROFILE_TIMEOUT
+	int "Seconds an explicitly selected open BLE profile waits for a host (0 = off)"
+	default 30
+	range 0 3600
+	depends on ZMK_BLE
+
+config RAINY75_OS_KEY
+	bool "&os_key behavior: GUI / Alt key swap"
+	default y
+	depends on DT_HAS_RAINY_BEHAVIOR_OS_KEY_ENABLED
+
+config RAINY75_SLEEP
+	bool "Deep sleep trigger (in place of ZMK_SLEEP)"
+	depends on HAS_POWEROFF && !ZMK_SLEEP
+	select POWEROFF
+	select PM_DEVICE
+	select ZMK_PM_DEVICE_SUSPEND_RESUME
+
+config CIDOO_HW
+	bool "CIDOO V75 Plus hardware manager (3-pos mode switch, VBUS, CHRG#, status LED)"
+	default n
+	depends on GPIO
+	help
+	  Polls the 3-position slide switch (PD7/PC1), USB VBUS detect (PE4),
+	  charger CHRG# (PC3), and drives the 2-pin status LED (PC0/PC7).
+	  PA7 is kept untouched as Telink SWS.
+
+config CIDOO_PSPI_MUX
+	bool "CIDOO V75 Plus PB5/PB6/PB7 PSPI <-> Matrix Cols 13-15 arbiter and U9 flash"
+	default n
+	depends on GPIO
+	help
+	  Arbitrates shared PB5/PB6/PB7 between kscan_gpio_matrix and B91 PSPI
+	  for the ST7789V LCD (PD0 CS#) and U9 8MB external flash (PC4 CS#).
+
+config CIDOO_RTC
+	bool "CIDOO V75 Plus H8563T RTC over bit-banged I2C (PC5/PC6)"
+	default n
+	depends on GPIO
+	help
+	  Lean open-drain bit-bang I2C driver for H8563T / PCF8563 at 0x51.
+
+config CIDOO_MGMT
+	bool "CIDOO V75 Plus MCUmgr hardware status / RTC / U9 read handler (group 68)"
+	default n
+	depends on MCUMGR
+	help
+	  Exposes hardware status, RTC set, and U9 flash read via MCUmgr group 68.
+
+config CIDOO_LCD
+	bool "CIDOO V75 Plus strip-buffered ST7789V 240x135 TFT LCD & ZMK dashboard"
+	default n
+	depends on CIDOO_PSPI_MUX
+	help
+	  7.2 KB strip-buffered ST7789V driver and live ZMK status/layer/BLE/
+	  battery/RTC clock dashboard with idle power-off and Fn+X toggle.
+
+config CIDOO_RF24G
+	bool "CIDOO V75 Plus 2.4 GHz Telink Private 2M transport for stock dongle"
+	default n
+	depends on BT_HCI_B91_CTLR_OPEN
+	help
+	  Speaks the stock Telink Private 2M RF protocol directly to the
+	  unmodified CIDOO V75 Plus USB dongle (VID 0x320F, PID 0x5088),
+	  suspending openll BLE cleanly while the slide switch is in 2.4G mode.

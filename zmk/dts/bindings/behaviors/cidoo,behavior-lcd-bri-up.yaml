@@ -1,0 +1,5 @@
+description: Increase CIDOO V75 Plus TFT LCD brightness
+
+compatible: "cidoo,behavior-lcd-bri-up"
+
+include: zero_param.yaml

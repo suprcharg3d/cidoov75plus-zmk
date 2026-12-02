@@ -1,0 +1,5 @@
+description: Toggle CIDOO V75 Plus TFT LCD 12-hour (AM/PM) vs 24-hour clock
+
+compatible: "cidoo,behavior-lcd-clk-fmt"
+
+include: zero_param.yaml

@@ -1,0 +1,12 @@
+file_format: "1"
+id: cidoo_v75plus
+name: CIDOO V75 Plus
+type: board
+arch: riscv
+features:
+  - keys
+  - studio
+outputs:
+  - usb
+  - ble
+url: https://cidootech.com/

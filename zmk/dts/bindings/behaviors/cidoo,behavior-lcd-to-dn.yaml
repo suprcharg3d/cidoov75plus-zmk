@@ -1,0 +1,5 @@
+description: Decrease CIDOO V75 Plus TFT LCD idle timeout
+
+compatible: "cidoo,behavior-lcd-to-dn"
+
+include: zero_param.yaml

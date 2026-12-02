@@ -1,0 +1,23 @@
+manifest:
+  remotes:
+    - name: zmkfirmware
+      url-base: https://github.com/zmkfirmware
+    - name: zephyrproject-rtos
+      url-base: https://github.com/zephyrproject-rtos
+  projects:
+    - name: zmk
+      remote: zmkfirmware
+      # Latest upstream ZMK main (2026-11-14, Zephyr v4.1.0+zmk-fixes)
+      revision: 4de313367288aad5aeaa1243890e40dc813f7008
+      path: zmk-src
+      import: app/west.yml
+    - name: hal_telink
+      remote: zephyrproject-rtos
+      revision: 4226c7fc17d5a34e557d026d428fc766191a0800
+      path: modules/hal/hal_telink
+    - name: mcuboot
+      remote: zephyrproject-rtos
+      revision: v2.2.0
+      path: bootloader/mcuboot
+  self:
+    path: zmk

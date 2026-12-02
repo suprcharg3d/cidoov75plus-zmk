@@ -1,0 +1,5 @@
+description: CIDOO V75 Plus 2.4 GHz USB dongle pairing mode (Fn+4, 2.4G mode only)
+
+compatible: "cidoo,behavior-rf24g-pair"
+
+include: zero_param.yaml

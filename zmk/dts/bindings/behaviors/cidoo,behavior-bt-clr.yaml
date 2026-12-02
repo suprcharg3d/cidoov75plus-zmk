@@ -1,0 +1,5 @@
+description: CIDOO V75 Plus BLE bond clear (hold 2 s in BLE mode only)
+
+compatible: "cidoo,behavior-bt-clr"
+
+include: zero_param.yaml

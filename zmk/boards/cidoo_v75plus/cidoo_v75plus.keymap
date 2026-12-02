@@ -1,0 +1,90 @@
+/*
+ * CIDOO V75 Plus — ZMK Keymap (79-key ANSI, 4 ZMK Studio-editable layers)
+ *
+ * Layer 0 (MAC)  : macOS Base — F1..F12 = Brightness, Mission Control, Spotlight,
+ *                  Launchpad/Apps, Screenshot (Cmd+Shift+4), Media, Volume
+ * Layer 1 (WIN)  : Windows Base — F1..F12 = normal F1..F12, Win/Alt bottom row
+ * Layer 2 (M-FN) : Shared/Mac Fn — F1..F12 (for Mac) + all keyboard config shortcuts
+ * Layer 3 (W-FN) : Windows Fn overlay (auto-activated when WIN + M-FN are active) —
+ *                  F1..F12 = Brightness, Task View, Search, Explorer, PrtSc, Media, Volume;
+ *                  Rows 1..5 = &trans (inherits Layer 2 M-FN without duplication)
+ *
+ * Toggle MAC <-> WIN via Fn + RAlt/RCmd (&cidoo_os_tog, persisted per-slot in NVS).
+ * Output transport (2.4G / USB / BLE) is exclusively controlled by the 3-position
+ * physical slide switch, so ZMK's &out behavior is disabled.
+ * All custom behaviors are exposed & remappable in ZMK Studio.
+ */
+
+#include <behaviors.dtsi>
+#include <dt-bindings/zmk/keys.h>
+#include <dt-bindings/zmk/bt.h>
+#include <rainy75_ble.dtsi>
+#include <cidoo_lcd.dtsi>
+
+/* Physical 3-position slide switch exclusively controls output transport. */
+&out {
+	status = "disabled";
+};
+
+/ {
+	conditional_layers {
+		compatible = "zmk,conditional-layers";
+
+		win_fn_cond {
+			if-layers = <1 2>;
+			then-layer = <3>;
+		};
+	};
+
+	keymap {
+		compatible = "zmk,keymap";
+
+		mac_layer {
+			display-name = "MAC";
+			bindings = <
+				&kp ESC    &kp C_BRI_DN  &kp C_BRI_UP  &kp C_AC_DESKTOP_SHOW_ALL_WINDOWS &kp C_AC_SEARCH &kp C_AC_DESKTOP_SHOW_ALL_APPLICATIONS &kp LG(LS(N4)) &kp C_PREV &kp C_PP  &kp C_NEXT &kp C_MUTE &kp C_VOL_DN &kp C_VOL_UP
+				&kp GRAVE  &kp N1        &kp N2        &kp N3                            &kp N4          &kp N5                                 &kp N6         &kp N7     &kp N8    &kp N9     &kp N0     &kp MINUS    &kp EQUAL    &kp BSPC  &kp DEL
+				&kp TAB    &kp Q         &kp W         &kp E                             &kp R           &kp T                                  &kp Y          &kp U      &kp I     &kp O      &kp P      &kp LBKT     &kp RBKT     &kp BSLH  &kp PG_UP
+				&kp CAPS   &kp A         &kp S         &kp D                             &kp F           &kp G                                  &kp H          &kp J      &kp K     &kp L      &kp SEMI   &kp SQT                   &kp RET   &kp PG_DN
+				&kp LSHFT                &kp Z         &kp X                             &kp C           &kp V                                  &kp B          &kp N      &kp M     &kp COMMA  &kp DOT    &kp FSLH                  &kp RSHFT &kp UP
+				&kp LCTRL  &kp LALT      &kp LGUI                                                        &kp SPACE                                                                  &kp RGUI   &mo 2                 &kp LEFT     &kp DOWN  &kp RIGHT
+			>;
+		};
+
+		win_layer {
+			display-name = "WIN";
+			bindings = <
+				&kp ESC    &kp F1    &kp F2    &kp F3    &kp F4    &kp F5    &kp F6    &kp F7    &kp F8    &kp F9    &kp F10   &kp F11   &kp F12
+				&trans     &trans    &trans    &trans    &trans    &trans    &trans    &trans    &trans    &trans    &trans    &trans    &trans    &trans    &trans
+				&trans     &trans    &trans    &trans    &trans    &trans    &trans    &trans    &trans    &trans    &trans    &trans    &trans    &trans    &trans
+				&trans     &trans    &trans    &trans    &trans    &trans    &trans    &trans    &trans    &trans    &trans    &trans              &trans    &trans
+				&trans               &trans    &trans    &trans    &trans    &trans    &trans    &trans    &trans    &trans    &trans              &trans    &trans
+				&kp LCTRL  &kp LGUI  &kp LALT                      &kp SPACE                               &kp RALT  &trans              &trans    &trans    &trans
+			>;
+		};
+
+		mac_fn_layer {
+			display-name = "M-FN";
+			bindings = <
+				&studio_unlock &kp F1        &kp F2        &kp F3        &kp F4            &kp F5        &kp F6 &kp F7 &kp F8 &kp F9 &kp F10 &kp F11 &kp F12
+				&trans         &bt_sel_ble 0 &bt_sel_ble 1 &bt_sel_ble 2 &cidoo_rf24g_pair &cidoo_bt_clr &trans &trans &trans &trans &trans  &trans  &trans  &trans          &kp INS
+				&trans         &trans        &trans        &trans        &trans            &trans        &trans &trans &trans &trans &trans  &trans  &trans  &cidoo_lcd_clk_fmt &kp HOME
+				&caps_word     &trans        &trans        &trans        &trans            &trans        &trans &trans &trans &trans &trans  &trans          &cidoo_lcd_mode    &kp END
+				&trans                       &trans        &trans        &trans            &trans        &trans &trans &trans &cidoo_sleep_to_dn &cidoo_sleep_to_up &cidoo_sleep_now &cidoo_lcd_tog  &cidoo_lcd_bri_up
+				&trans         &trans        &trans                                        &trans                                    &cidoo_os_tog   &trans  &cidoo_lcd_to_dn &cidoo_lcd_bri_dn &cidoo_lcd_to_up
+			>;
+		};
+
+		win_fn_layer {
+			display-name = "W-FN";
+			bindings = <
+				&trans         &kp C_BRI_DN  &kp C_BRI_UP  &kp LG(TAB)   &kp LG(S)         &kp LG(E)     &kp PSCRN &kp C_PREV &kp C_PP &kp C_NEXT &kp C_MUTE &kp C_VOL_DN &kp C_VOL_UP
+				&trans         &trans        &trans        &trans        &trans            &trans        &trans    &trans     &trans   &trans     &trans     &trans       &trans       &trans &trans
+				&trans         &trans        &trans        &trans        &trans            &trans        &trans    &trans     &trans   &trans     &trans     &trans       &trans       &trans &trans
+				&trans         &trans        &trans        &trans        &trans            &trans        &trans    &trans     &trans   &trans     &trans     &trans                    &trans &trans
+				&trans                       &trans        &trans        &trans            &trans        &trans    &trans     &trans   &trans     &trans     &trans                    &trans &trans
+				&trans         &trans        &trans                                        &trans                                      &trans     &trans                  &trans       &trans &trans
+			>;
+		};
+	};
+};

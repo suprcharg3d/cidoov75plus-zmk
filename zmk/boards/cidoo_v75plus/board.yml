@@ -1,0 +1,5 @@
+board:
+  name: cidoo_v75plus
+  vendor: cidoo
+  socs:
+    - name: tlsr9518

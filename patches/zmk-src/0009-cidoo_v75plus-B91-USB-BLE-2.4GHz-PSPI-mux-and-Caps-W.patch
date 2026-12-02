@@ -1,0 +1,571 @@
+From 45a320286cb2eda7a64fc4e8d6a7b69ee4c835c0 Mon Sep 17 00:00:00 2001
+From: suprcharg3d <suprcharg3d@gmail.com>
+Date: Wed, 2 Dec 2026 10:16:31 +0700
+Subject: [PATCH] cidoo_v75plus: B91 USB/BLE/2.4GHz, PSPI mux, and Caps Word
+ hooks
+
+---
+ app/include/zmk/ble.h                        |  2 +
+ app/include/zmk/hid.h                        |  7 ++
+ app/module/drivers/kscan/kscan_gpio_matrix.c | 12 +++
+ app/src/behaviors/behavior_caps_word.c       | 24 ++++-
+ app/src/ble.c                                | 19 +++-
+ app/src/endpoints.c                          | 70 +++++++++++++--
+ app/src/hog.c                                | 94 +++++++++++++++++++-
+ app/src/main.c                               |  9 ++
+ app/src/studio/uart_rpc_transport.c          |  3 +
+ app/src/usb.c                                |  4 +-
+ app/src/usb_hid.c                            |  5 ++
+ 11 files changed, 238 insertions(+), 11 deletions(-)
+
+diff --git a/app/include/zmk/ble.h b/app/include/zmk/ble.h
+index 7337bc3..ca8b47d 100644
+--- a/app/include/zmk/ble.h
++++ b/app/include/zmk/ble.h
+@@ -23,6 +23,8 @@ void zmk_ble_clear_bonds(void);
+ int zmk_ble_prof_next(void);
+ int zmk_ble_prof_prev(void);
+ int zmk_ble_prof_select(uint8_t index);
++int zmk_ble_pause_advertising(void);
++int zmk_ble_resume_advertising(void);
+ void zmk_ble_clear_all_bonds(void);
+ int zmk_ble_prof_disconnect(uint8_t index);
+ 
+diff --git a/app/include/zmk/hid.h b/app/include/zmk/hid.h
+index 962180e..75c2564 100644
+--- a/app/include/zmk/hid.h
++++ b/app/include/zmk/hid.h
+@@ -116,7 +116,14 @@ static const uint8_t zmk_hid_report_desc[] = {
+     HID_REPORT_COUNT(0x08),
+     HID_INPUT(ZMK_HID_MAIN_VAL_DATA | ZMK_HID_MAIN_VAL_VAR | ZMK_HID_MAIN_VAL_ABS),
+ 
++#if !IS_ENABLED(CONFIG_USB_DC_B91)
++    /* Redundant global item (Usage Page is already HID_USAGE_KEY above).
++     * Omit on Telink B91 so sizeof(zmk_hid_report_desc) is 94 B instead of
++     * 96 B (exact multiple of B91's fixed 8 B EP0 MPS): B91 EP0 silicon
++     * stalls instead of sending a 0-byte DATA-IN ZLP when wLength > len
++     * (e.g. Windows hidusb.sys always requests len + 64 bytes). */
+     HID_USAGE_PAGE(HID_USAGE_KEY),
++#endif
+     HID_REPORT_SIZE(0x08),
+     HID_REPORT_COUNT(0x01),
+     HID_INPUT(ZMK_HID_MAIN_VAL_CONST | ZMK_HID_MAIN_VAL_VAR | ZMK_HID_MAIN_VAL_ABS),
+diff --git a/app/module/drivers/kscan/kscan_gpio_matrix.c b/app/module/drivers/kscan/kscan_gpio_matrix.c
+index d68f159..f3093ac 100644
+--- a/app/module/drivers/kscan/kscan_gpio_matrix.c
++++ b/app/module/drivers/kscan/kscan_gpio_matrix.c
+@@ -20,6 +20,11 @@
+ 
+ LOG_MODULE_DECLARE(zmk, CONFIG_ZMK_LOG_LEVEL);
+ 
++/* Weak bus-arbitration hooks for boards sharing matrix columns with SPI
++ * (e.g., CIDOO V75 Plus PB5/PB6/PB7 PSPI <-> Cols 13-15). */
++__weak void kscan_pspi_mux_lock(void) {}
++__weak void kscan_pspi_mux_unlock(void) {}
++
+ #define DT_DRV_COMPAT zmk_kscan_gpio_matrix
+ 
+ #define INST_DIODE_DIR(n) DT_ENUM_IDX(DT_DRV_INST(n), diode_direction)
+@@ -219,6 +224,8 @@ static int kscan_matrix_read(const struct device *dev) {
+     struct kscan_matrix_data *data = dev->data;
+     const struct kscan_matrix_config *config = dev->config;
+ 
++    kscan_pspi_mux_lock();
++
+     // Scan the matrix.
+     for (int i = 0; i < config->outputs.len; i++) {
+         const struct kscan_gpio *out_gpio = &config->outputs.gpios[i];
+@@ -226,6 +233,7 @@ static int kscan_matrix_read(const struct device *dev) {
+         int err = gpio_pin_set_dt(&out_gpio->spec, 1);
+         if (err) {
+             LOG_ERR("Failed to set output %i active: %i", out_gpio->index, err);
++            kscan_pspi_mux_unlock();
+             return err;
+         }
+ 
+@@ -241,6 +249,7 @@ static int kscan_matrix_read(const struct device *dev) {
+             const int active = kscan_gpio_pin_get(in_gpio, &state);
+             if (active < 0) {
+                 LOG_ERR("Failed to read port %s: %i", in_gpio->spec.port->name, active);
++                kscan_pspi_mux_unlock();
+                 return active;
+             }
+ 
+@@ -251,6 +260,7 @@ static int kscan_matrix_read(const struct device *dev) {
+         err = gpio_pin_set_dt(&out_gpio->spec, 0);
+         if (err) {
+             LOG_ERR("Failed to set output %i inactive: %i", out_gpio->index, err);
++            kscan_pspi_mux_unlock();
+             return err;
+         }
+ 
+@@ -259,6 +269,8 @@ static int kscan_matrix_read(const struct device *dev) {
+ #endif
+     }
+ 
++    kscan_pspi_mux_unlock();
++
+     // Process the new state.
+     bool continue_scan = false;
+ 
+diff --git a/app/src/behaviors/behavior_caps_word.c b/app/src/behaviors/behavior_caps_word.c
+index 2f64f4d..f985c79 100644
+--- a/app/src/behaviors/behavior_caps_word.c
++++ b/app/src/behaviors/behavior_caps_word.c
+@@ -40,16 +40,26 @@ struct behavior_caps_word_data {
+     bool active;
+ };
+ 
++__weak void zmk_caps_word_state_changed_cb(bool active) {
++    ARG_UNUSED(active);
++}
++
+ static void activate_caps_word(const struct device *dev) {
+     struct behavior_caps_word_data *data = dev->data;
+ 
+-    data->active = true;
++    if (!data->active) {
++        data->active = true;
++        zmk_caps_word_state_changed_cb(true);
++    }
+ }
+ 
+ static void deactivate_caps_word(const struct device *dev) {
+     struct behavior_caps_word_data *data = dev->data;
+ 
+-    data->active = false;
++    if (data->active) {
++        data->active = false;
++        zmk_caps_word_state_changed_cb(false);
++    }
+ }
+ 
+ static int on_caps_word_binding_pressed(struct zmk_behavior_binding *binding,
+@@ -87,6 +97,16 @@ ZMK_SUBSCRIPTION(behavior_caps_word, zmk_keycode_state_changed);
+ #define GET_DEV(inst) DEVICE_DT_INST_GET(inst),
+ static const struct device *devs[] = {DT_INST_FOREACH_STATUS_OKAY(GET_DEV)};
+ 
++bool zmk_behavior_caps_word_is_active(void) {
++    for (int i = 0; i < ARRAY_SIZE(devs); i++) {
++        struct behavior_caps_word_data *data = devs[i]->data;
++        if (data->active) {
++            return true;
++        }
++    }
++    return false;
++}
++
+ static bool caps_word_is_caps_includelist(const struct behavior_caps_word_config *config,
+                                           uint16_t usage_page, uint8_t usage_id,
+                                           uint8_t implicit_modifiers) {
+diff --git a/app/src/ble.c b/app/src/ble.c
+index 6983254..2bf79db 100644
+--- a/app/src/ble.c
++++ b/app/src/ble.c
+@@ -254,13 +254,17 @@ bool zmk_ble_profile_is_connected(uint8_t index) {
+     }                                                                                              \
+     advertising_status = ZMK_ADV_CONN;
+ 
++static bool advertising_paused;
++
+ int update_advertising(void) {
+     int err = 0;
+     bt_addr_le_t *addr;
+     struct bt_conn *conn;
+     enum advertising_type desired_adv = ZMK_ADV_NONE;
+ 
+-    if (zmk_ble_active_profile_is_open()) {
++    if (advertising_paused) {
++        desired_adv = ZMK_ADV_NONE;
++    } else if (zmk_ble_active_profile_is_open()) {
+         desired_adv = ZMK_ADV_CONN;
+     } else if (!zmk_ble_active_profile_is_connected()) {
+         desired_adv = ZMK_ADV_CONN;
+@@ -366,6 +370,19 @@ static int ble_save_profile(void) {
+ #endif
+ }
+ 
++int zmk_ble_pause_advertising(void) {
++    advertising_paused = true;
++    (void)bt_le_adv_stop();
++    advertising_status = ZMK_ADV_NONE;
++    return 0;
++}
++
++int zmk_ble_resume_advertising(void) {
++    advertising_paused = false;
++    advertising_status = ZMK_ADV_NONE;
++    return update_advertising();
++}
++
+ int zmk_ble_prof_select(uint8_t index) {
+     if (index >= ZMK_BLE_PROFILE_COUNT) {
+         return -ERANGE;
+diff --git a/app/src/endpoints.c b/app/src/endpoints.c
+index 17cdc5d..08f28b1 100644
+--- a/app/src/endpoints.c
++++ b/app/src/endpoints.c
+@@ -20,6 +20,9 @@
+ #include <zmk/events/ble_active_profile_changed.h>
+ #include <zmk/events/usb_conn_state_changed.h>
+ #include <zmk/events/endpoint_changed.h>
++#if IS_ENABLED(CONFIG_CIDOO_RF24G)
++#include "cidoo_rf24g.h"
++#endif
+ 
+ #include <zephyr/logging/log.h>
+ 
+@@ -53,7 +56,7 @@ static enum zmk_transport preferred_transport = DEFAULT_TRANSPORT;
+ 
+ static void update_current_endpoint(void);
+ 
+-#if IS_ENABLED(CONFIG_SETTINGS)
++#if IS_ENABLED(CONFIG_SETTINGS) && !IS_ENABLED(CONFIG_CIDOO_HW)
+ static void endpoints_save_preferred_work(struct k_work *work) {
+     settings_save_one(SETTING_PREFERRED_TRANSPORT, &preferred_transport,
+                       sizeof(preferred_transport));
+@@ -63,7 +66,7 @@ static struct k_work_delayable endpoints_save_work;
+ #endif
+ 
+ static int endpoints_save_preferred(void) {
+-#if IS_ENABLED(CONFIG_SETTINGS)
++#if IS_ENABLED(CONFIG_SETTINGS) && !IS_ENABLED(CONFIG_CIDOO_HW)
+     return k_work_reschedule(&endpoints_save_work, K_MSEC(CONFIG_ZMK_SETTINGS_SAVE_DEBOUNCE));
+ #else
+     return 0;
+@@ -174,6 +177,53 @@ struct zmk_endpoint_instance zmk_endpoint_get_selected(void) { return current_in
+ bool zmk_endpoint_is_connected(void) { return current_instance.transport != ZMK_TRANSPORT_NONE; }
+ 
+ static int send_keyboard_report(void) {
++#if IS_ENABLED(CONFIG_CIDOO_RF24G)
++#if IS_ENABLED(CONFIG_ZMK_HID_REPORT_TYPE_NKRO)
++    static uint8_t last_rf_mods;
++    static uint8_t last_rf_nkro[15];
++#endif
++    if (cidoo_rf24g_is_active()) {
++        struct zmk_hid_keyboard_report *kb = zmk_hid_get_keyboard_report();
++#if IS_ENABLED(CONFIG_ZMK_HID_REPORT_TYPE_NKRO)
++        uint8_t nkro[15] = {0};
++
++        /* Stock 2.4 GHz dongle IF2 Report ID 1 (type=0x27) starts at HID Usage 0x04 ('A')
++         * with 120 bits (15 bytes, 0x04..0x7B), whereas ZMK's NKRO bitmap starts at 0x00.
++         * Shift right by 4 bits so bit 0 of nkro[0] aligns with Usage 0x04. */
++        for (size_t i = 0; i < sizeof(nkro); i++) {
++            uint8_t lo = (i < sizeof(kb->body.keys)) ? (kb->body.keys[i] >> 4) : 0;
++            uint8_t hi = (i + 1 < sizeof(kb->body.keys)) ? (kb->body.keys[i + 1] << 4) : 0;
++            nkro[i] = lo | hi;
++        }
++
++        int err = 0;
++        if (kb->body.modifiers != last_rf_mods) {
++            uint8_t r6[8] = {kb->body.modifiers, 0};
++            last_rf_mods = kb->body.modifiers;
++            err = cidoo_rf24g_send_keyboard_6kro(r6);
++        }
++        if (memcmp(nkro, last_rf_nkro, sizeof(nkro)) != 0) {
++            memcpy(last_rf_nkro, nkro, sizeof(nkro));
++            int err2 = cidoo_rf24g_send_keyboard_nkro(nkro);
++            if (err == 0) {
++                err = err2;
++            }
++        }
++        return err;
++#else
++        uint8_t r6[8] = {0};
++        r6[0] = kb->body.modifiers;
++        r6[1] = 0;
++        memcpy(&r6[2], kb->body.keys, MIN(sizeof(kb->body.keys), 6U));
++        return cidoo_rf24g_send_keyboard_6kro(r6);
++#endif
++    } else {
++#if IS_ENABLED(CONFIG_ZMK_HID_REPORT_TYPE_NKRO)
++        last_rf_mods = 0;
++        memset(last_rf_nkro, 0, sizeof(last_rf_nkro));
++#endif
++    }
++#endif
+     switch (current_instance.transport) {
+     case ZMK_TRANSPORT_NONE:
+         return 0;
+@@ -211,6 +261,12 @@ static int send_keyboard_report(void) {
+ }
+ 
+ static int send_consumer_report(void) {
++#if IS_ENABLED(CONFIG_CIDOO_RF24G)
++    if (cidoo_rf24g_is_active()) {
++        struct zmk_hid_consumer_report *cons = zmk_hid_get_consumer_report();
++        return cidoo_rf24g_send_consumer((uint16_t)cons->body.keys[0]);
++    }
++#endif
+     switch (current_instance.transport) {
+     case ZMK_TRANSPORT_NONE:
+         return 0;
+@@ -300,7 +356,7 @@ int zmk_endpoint_send_mouse_report() {
+ }
+ #endif // IS_ENABLED(CONFIG_ZMK_POINTING)
+ 
+-#if IS_ENABLED(CONFIG_SETTINGS)
++#if IS_ENABLED(CONFIG_SETTINGS) && !IS_ENABLED(CONFIG_CIDOO_HW)
+ 
+ // Type for the deprecated SETTING_PREFERRED_TRANSPORT_V1 setting. To maintain backwards
+ // compatibility when ZMK_TRANSPORT_NONE was inserted into the beginning of enum zmk_transport, the
+@@ -403,7 +459,7 @@ static int endpoint_settings_commit(void) {
+ SETTINGS_STATIC_HANDLER_DEFINE(endpoints, SETTING_SUBTREE, NULL, endpoint_settings_set,
+                                endpoint_settings_commit, NULL);
+ 
+-#endif /* IS_ENABLED(CONFIG_SETTINGS) */
++#endif /* IS_ENABLED(CONFIG_SETTINGS) && !IS_ENABLED(CONFIG_CIDOO_HW) */
+ 
+ static bool is_usb_ready(void) {
+ #if IS_ENABLED(CONFIG_ZMK_USB)
+@@ -432,10 +488,12 @@ static enum zmk_transport get_selected_transport(void) {
+             LOG_DBG("USB is preferred and ready");
+             return ZMK_TRANSPORT_USB;
+         }
++#if !IS_ENABLED(CONFIG_CIDOO_HW)
+         if (is_ble_ready()) {
+             LOG_DBG("USB is not ready. Falling back to BLE");
+             return ZMK_TRANSPORT_BLE;
+         }
++#endif
+         break;
+ 
+     case ZMK_TRANSPORT_BLE:
+@@ -443,10 +501,12 @@ static enum zmk_transport get_selected_transport(void) {
+             LOG_DBG("BLE is preferred and ready");
+             return ZMK_TRANSPORT_BLE;
+         }
++#if !IS_ENABLED(CONFIG_CIDOO_HW)
+         if (is_usb_ready()) {
+             LOG_DBG("BLE is not ready. Falling back to USB");
+             return ZMK_TRANSPORT_USB;
+         }
++#endif
+         break;
+     }
+ 
+@@ -459,7 +519,7 @@ static struct zmk_endpoint_instance get_selected_instance(void) {
+ }
+ 
+ static int zmk_endpoints_init(void) {
+-#if IS_ENABLED(CONFIG_SETTINGS)
++#if IS_ENABLED(CONFIG_SETTINGS) && !IS_ENABLED(CONFIG_CIDOO_HW)
+     k_work_init_delayable(&endpoints_save_work, endpoints_save_preferred_work);
+ #endif
+ 
+diff --git a/app/src/hog.c b/app/src/hog.c
+index c7d9b86..6ef9c1d 100644
+--- a/app/src/hog.c
++++ b/app/src/hog.c
+@@ -307,15 +307,95 @@ struct k_work_q hog_work_q;
+ K_MSGQ_DEFINE(zmk_hog_keyboard_msgq, sizeof(struct zmk_hid_keyboard_report_body),
+               CONFIG_ZMK_BLE_KEYBOARD_REPORT_QUEUE_SIZE, 4);
+ 
++static struct zmk_hid_keyboard_report_body last_sent_kb_report;
++static struct bt_conn *last_sent_kb_conn;
++
++/* Allow merging two queued keyboard reports (mid -> next) relative to prev
++ * only when both transitions move strictly in the same direction (pure key
++ * additions for simultaneous chord presses, or pure key removals for
++ * simultaneous chord releases). Mixed transitions (e.g. a fast tap {} -> {A}
++ * -> {}, or rollover {A} -> {A,B} -> {B}) are never merged so no key press
++ * or release can ever be swallowed. */
++static bool kb_report_can_coalesce(const struct zmk_hid_keyboard_report_body *prev,
++                                   const struct zmk_hid_keyboard_report_body *mid,
++                                   const struct zmk_hid_keyboard_report_body *next) {
++#if IS_ENABLED(CONFIG_ZMK_HID_REPORT_TYPE_NKRO)
++    bool mid_added = false, mid_removed = false;
++    bool next_added = false, next_removed = false;
++
++    uint8_t p = prev->modifiers;
++    uint8_t m = mid->modifiers;
++    uint8_t n = next->modifiers;
++
++    if ((m & ~p) != 0U) {
++        mid_added = true;
++    }
++    if ((p & ~m) != 0U) {
++        mid_removed = true;
++    }
++    if ((n & ~m) != 0U) {
++        next_added = true;
++    }
++    if ((m & ~n) != 0U) {
++        next_removed = true;
++    }
++
++    for (size_t i = 0; i < sizeof(prev->keys); i++) {
++        p = prev->keys[i];
++        m = mid->keys[i];
++        n = next->keys[i];
++
++        if ((m & ~p) != 0U) {
++            mid_added = true;
++        }
++        if ((p & ~m) != 0U) {
++            mid_removed = true;
++        }
++        if ((n & ~m) != 0U) {
++            next_added = true;
++        }
++        if ((m & ~n) != 0U) {
++            next_removed = true;
++        }
++    }
++
++    if (!mid_removed && !next_removed) {
++        return true;
++    }
++    if (!mid_added && !next_added) {
++        return true;
++    }
++    return false;
++#else
++    ARG_UNUSED(prev);
++    return memcmp(mid, next, sizeof(*mid)) == 0;
++#endif
++}
++
+ void send_keyboard_report_callback(struct k_work *work) {
+     struct zmk_hid_keyboard_report_body report;
++    struct zmk_hid_keyboard_report_body next;
+ 
+     while (k_msgq_get(&zmk_hog_keyboard_msgq, &report, K_NO_WAIT) == 0) {
+         struct bt_conn *conn = zmk_ble_active_profile_conn();
+         if (conn == NULL) {
++            last_sent_kb_conn = NULL;
++            memset(&last_sent_kb_report, 0, sizeof(last_sent_kb_report));
+             return;
+         }
+ 
++        if (conn != last_sent_kb_conn) {
++            last_sent_kb_conn = conn;
++            memset(&last_sent_kb_report, 0, sizeof(last_sent_kb_report));
++        }
++
++        while (k_msgq_peek(&zmk_hog_keyboard_msgq, &next) == 0 &&
++               kb_report_can_coalesce(&last_sent_kb_report, &report, &next)) {
++            if (k_msgq_get(&zmk_hog_keyboard_msgq, &report, K_NO_WAIT) != 0) {
++                break;
++            }
++        }
++
+         struct bt_gatt_notify_params notify_params = {
+             .attr = &hog_svc.attrs[5],
+             .data = &report,
+@@ -324,16 +404,22 @@ void send_keyboard_report_callback(struct k_work *work) {
+ 
+         int err = bt_gatt_notify_cb(conn, &notify_params);
+         if (err == -EPERM) {
++            last_sent_kb_conn = NULL;
++            memset(&last_sent_kb_report, 0, sizeof(last_sent_kb_report));
+             bt_conn_set_security(conn, BT_SECURITY_L2);
+         } else if (err) {
++            last_sent_kb_conn = NULL;
++            memset(&last_sent_kb_report, 0, sizeof(last_sent_kb_report));
+             LOG_DBG("Error notifying %d", err);
++        } else {
++            last_sent_kb_report = report;
+         }
+ 
+         bt_conn_unref(conn);
+     }
+ }
+ 
+-K_WORK_DEFINE(hog_keyboard_work, send_keyboard_report_callback);
++K_WORK_DELAYABLE_DEFINE(hog_keyboard_work, send_keyboard_report_callback);
+ 
+ int zmk_hog_send_keyboard_report(struct zmk_hid_keyboard_report_body *report) {
+     int err = k_msgq_put(&zmk_hog_keyboard_msgq, report, K_MSEC(100));
+@@ -351,7 +437,11 @@ int zmk_hog_send_keyboard_report(struct zmk_hid_keyboard_report_body *report) {
+         }
+     }
+ 
+-    k_work_submit_to_queue(&hog_work_q, &hog_keyboard_work);
++    /* Micro-batch (3 ms, non-extending) so simultaneous multi-key presses and
++     * releases arriving across a 1-3 ms matrix scan/debounce window coalesce
++     * into a single BLE GATT notification instead of staggering across
++     * multiple 7.5-15 ms BLE connection intervals. */
++    k_work_schedule_for_queue(&hog_work_q, &hog_keyboard_work, K_MSEC(3));
+ 
+     return 0;
+ };
+diff --git a/app/src/main.c b/app/src/main.c
+index 0f77382..6ab7454 100644
+--- a/app/src/main.c
++++ b/app/src/main.c
+@@ -19,12 +19,21 @@ LOG_MODULE_REGISTER(zmk, CONFIG_ZMK_LOG_LEVEL);
+ 
+ #endif
+ 
++#if IS_ENABLED(CONFIG_ZMK_USB) && IS_ENABLED(CONFIG_SETTINGS)
++int zmk_usb_init(void);
++#endif
++
+ int main(void) {
+     LOG_INF("Welcome to ZMK!\n");
+ 
+ #if IS_ENABLED(CONFIG_SETTINGS)
+     settings_subsys_init();
+     settings_load();
++#if IS_ENABLED(CONFIG_ZMK_USB)
++    /* Attach USB only after NVS settings_load() finishes its flash reads
++     * so irq_lock() inside MSPI flash never stalls EP0 GET_DESCRIPTOR. */
++    zmk_usb_init();
++#endif
+ #endif
+ 
+ #ifdef CONFIG_ZMK_DISPLAY
+diff --git a/app/src/studio/uart_rpc_transport.c b/app/src/studio/uart_rpc_transport.c
+index b109c68..8ccafc7 100644
+--- a/app/src/studio/uart_rpc_transport.c
++++ b/app/src/studio/uart_rpc_transport.c
+@@ -145,6 +145,9 @@ static void serial_cb(const struct device *dev, void *user_data) {
+             int sent = uart_fifo_fill(uart_dev, buf, claim_len);
+ 
+             ring_buf_get_finish(tx_buf, MAX(sent, 0));
++            if (sent <= 0) {
++                break;
++            }
+         }
+     }
+ }
+diff --git a/app/src/usb.c b/app/src/usb.c
+index bd31f31..8132fba 100644
+--- a/app/src/usb.c
++++ b/app/src/usb.c
+@@ -348,7 +348,7 @@ void usb_status_cb(enum usb_dc_status_code status, const uint8_t *params) {
+     k_work_submit(&usb_status_notifier_work);
+ };
+ 
+-static int zmk_usb_init(void) {
++int zmk_usb_init(void) {
+     int usb_enable_ret;
+ 
+     usb_enable_ret = usb_enable(usb_status_cb);
+@@ -365,4 +365,6 @@ static int zmk_usb_init(void) {
+     return 0;
+ }
+ 
++#if !IS_ENABLED(CONFIG_SETTINGS)
+ SYS_INIT(zmk_usb_init, APPLICATION, CONFIG_ZMK_USB_INIT_PRIORITY);
++#endif
+diff --git a/app/src/usb_hid.c b/app/src/usb_hid.c
+index 662b92a..60f3220 100644
+--- a/app/src/usb_hid.c
++++ b/app/src/usb_hid.c
+@@ -247,6 +247,11 @@ int zmk_usb_hid_send_mouse_report() {
+ #endif // IS_ENABLED(CONFIG_ZMK_POINTING)
+ 
+ static int zmk_usb_hid_init(void) {
++#if IS_ENABLED(CONFIG_USB_DC_B91)
++    BUILD_ASSERT((sizeof(zmk_hid_report_desc) % 8) != 0,
++                 "B91 EP0 cannot transmit DATA-IN ZLPs; HID report descriptor "
++                 "size must not be a multiple of 8 bytes");
++#endif
+     hid_dev = device_get_binding("HID_0");
+     if (hid_dev == NULL) {
+         LOG_ERR("Unable to locate HID device");
+-- 
+2.54.0 (Apple Git-157)
+

@@ -1,0 +1,43 @@
+# West workspace, toolchains & Python virtual environment (root-anchored!)
+/.venv/
+/.west/
+/.zmk_latest_sha
+/build/
+/build-*/
+/bootloader/
+/modules/
+/optional/
+/toolchain/
+/zephyr/
+/zmk-src/
+/zmk/lib/liblt_9518_zephyr.a
+
+# Compiled host tools, firmware artifacts & flash dumps (never commit dumps/credentials)
+/tools/cidoo_ota_flash
+/dumps/
+*.bin
+*.elf
+*.hex
+*.uf2
+*.img
+*.dump
+*.o
+*.a
+*.key
+*.pem
+
+# Media, docs assets, caches & OS files
+*.mov
+*.mp4
+*.gif
+*.png
+*.jpg
+*.jpeg
+*.exe
+*.pdf
+*.log
+__pycache__/
+*.pyc
+.DS_Store
+.vscode/
+.idea/

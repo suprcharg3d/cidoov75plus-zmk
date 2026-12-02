@@ -1,0 +1,5 @@
+description: Increase CIDOO V75 Plus battery deep-sleep idle timeout
+
+compatible: "cidoo,behavior-sleep-to-up"
+
+include: zero_param.yaml

@@ -1,0 +1,75 @@
+/ {
+    behaviors {
+        /omit-if-no-ref/ cidoo_lcd_tog: cidoo_lcd_tog {
+            compatible = "cidoo,behavior-lcd-tog";
+            #binding-cells = <0>;
+            display-name = "LCD On/Off";
+        };
+
+        /omit-if-no-ref/ cidoo_lcd_mode: cidoo_lcd_mode {
+            compatible = "cidoo,behavior-lcd-mode";
+            #binding-cells = <0>;
+            display-name = "LCD Mode Cycle";
+        };
+
+        /omit-if-no-ref/ cidoo_lcd_bri_up: cidoo_lcd_bri_up {
+            compatible = "cidoo,behavior-lcd-bri-up";
+            #binding-cells = <0>;
+            display-name = "LCD Brightness +";
+        };
+
+        /omit-if-no-ref/ cidoo_lcd_bri_dn: cidoo_lcd_bri_dn {
+            compatible = "cidoo,behavior-lcd-bri-dn";
+            #binding-cells = <0>;
+            display-name = "LCD Brightness -";
+        };
+
+        /omit-if-no-ref/ cidoo_lcd_to_dn: cidoo_lcd_to_dn {
+            compatible = "cidoo,behavior-lcd-to-dn";
+            #binding-cells = <0>;
+            display-name = "LCD Timeout -";
+        };
+
+        /omit-if-no-ref/ cidoo_lcd_to_up: cidoo_lcd_to_up {
+            compatible = "cidoo,behavior-lcd-to-up";
+            #binding-cells = <0>;
+            display-name = "LCD Timeout +";
+        };
+
+        /omit-if-no-ref/ cidoo_lcd_clk_fmt: cidoo_lcd_clk_fmt {
+            compatible = "cidoo,behavior-lcd-clk-fmt";
+            #binding-cells = <0>;
+            display-name = "LCD 12h/24h";
+        };
+
+        /omit-if-no-ref/ cidoo_rf24g_pair: cidoo_rf24g_pair {
+            compatible = "cidoo,behavior-rf24g-pair";
+            #binding-cells = <0>;
+            display-name = "2.4G Pair";
+        };
+
+        /omit-if-no-ref/ cidoo_os_tog: cidoo_os_tog {
+            compatible = "cidoo,behavior-os-tog";
+            #binding-cells = <0>;
+            display-name = "Mac/Win Toggle";
+        };
+
+        /omit-if-no-ref/ cidoo_sleep_now: cidoo_sleep_now {
+            compatible = "cidoo,behavior-sleep-now";
+            #binding-cells = <0>;
+            display-name = "Deep Sleep Now";
+        };
+
+        /omit-if-no-ref/ cidoo_sleep_to_dn: cidoo_sleep_to_dn {
+            compatible = "cidoo,behavior-sleep-to-dn";
+            #binding-cells = <0>;
+            display-name = "Sleep Timeout -";
+        };
+
+        /omit-if-no-ref/ cidoo_sleep_to_up: cidoo_sleep_to_up {
+            compatible = "cidoo,behavior-sleep-to-up";
+            #binding-cells = <0>;
+            display-name = "Sleep Timeout +";
+        };
+    };
+};

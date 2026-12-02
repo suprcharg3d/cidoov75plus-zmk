@@ -1,0 +1,5 @@
+description: CIDOO V75 Plus cycle TFT LCD mode (Dashboard -> Slot 1 -> Slot 2)
+
+compatible: "cidoo,behavior-lcd-mode"
+
+include: zero_param.yaml

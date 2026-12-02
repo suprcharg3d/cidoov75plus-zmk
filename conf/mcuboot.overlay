@@ -1,0 +1,34 @@
+/* MCUboot DTS overlay for CIDOO V75 Plus
+ * Single CDC ACM for MCUboot serial recovery (mcumgr).
+ */
+
+/ {
+	chosen {
+		/delete-property/ zephyr,bt-hci;
+		/delete-property/ zmk,kscan;
+		/delete-property/ zmk,physical-layout;
+		/delete-property/ zmk,battery;
+	};
+};
+
+&zephyr_udc0 {
+	cdc_acm_uart: cdc_acm_uart {
+		compatible = "zephyr,cdc-acm-uart";
+	};
+};
+
+&bt_hci_b91 {
+	status = "disabled";
+};
+
+&kscan0 {
+	status = "disabled";
+};
+
+&battery {
+	status = "disabled";
+};
+
+&wdt0 {
+	status = "disabled";
+};

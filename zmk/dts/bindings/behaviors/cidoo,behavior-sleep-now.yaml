@@ -1,0 +1,5 @@
+description: Enter CIDOO V75 Plus deep sleep immediately after key release
+
+compatible: "cidoo,behavior-sleep-now"
+
+include: zero_param.yaml

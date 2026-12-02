@@ -1,0 +1,18 @@
+/ {
+    behaviors {
+        /* &bt_sel_ble N: select BLE profile N (guarded to BLE mode on CIDOO V75 Plus,
+         * where the 3-position slide switch exclusively controls HID output). */
+        /omit-if-no-ref/ bt_sel_ble: bt_sel_ble {
+            compatible = "rainy,behavior-bt-sel-ble";
+            #binding-cells = <1>;
+            display-name = "BLE Profile";
+        };
+
+        /* &cidoo_bt_clr: hold 2 s to clear the active BLE profile bond (BLE mode only). */
+        /omit-if-no-ref/ cidoo_bt_clr: cidoo_bt_clr {
+            compatible = "cidoo,behavior-bt-clr";
+            #binding-cells = <0>;
+            display-name = "BLE Clear (Hold 2s)";
+        };
+    };
+};

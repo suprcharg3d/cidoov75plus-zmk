@@ -1,0 +1,10 @@
+CIDOO V75 Plus ZMK Firmware Port
+Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+This project builds directly upon the Telink B91 (TLSR9511B) Zephyr/ZMK
+drivers, open BLE link layer (openll), MCUboot/Zephyr/ZMK patches, and
+USB OTA/restore tooling developed by scholzri and contributors in:
+  https://github.com/scholzri/rainy75-zmk (Apache-2.0)
+
+Upstream components fetched by west (Zephyr RTOS, ZMK Firmware, MCUboot,
+hal_telink) remain under their respective licenses.

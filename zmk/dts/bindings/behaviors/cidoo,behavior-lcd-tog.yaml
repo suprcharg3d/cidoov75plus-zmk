@@ -1,0 +1,5 @@
+description: Toggle CIDOO V75 Plus TFT LCD on/off
+
+compatible: "cidoo,behavior-lcd-tog"
+
+include: zero_param.yaml

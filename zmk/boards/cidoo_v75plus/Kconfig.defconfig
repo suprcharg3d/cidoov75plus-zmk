@@ -1,0 +1,27 @@
+if BOARD_CIDOO_V75PLUS
+
+config SOC_FLASH_TELINK_B91
+	default y if FLASH
+
+config WDT_B91
+	default y
+	depends on WDT
+
+config MAX_IRQ_PER_AGGREGATOR
+	default 64
+
+config 2ND_LVL_ISR_TBL_OFFSET
+	default 12
+
+config NUM_IRQS
+	default 76
+
+config SYS_CLOCK_TICKS_PER_SEC
+	default 32000
+
+CIDOO_DT_CHOSEN_STUDIO_RPC_UART := zmk,studio-rpc-uart
+
+config CDC_ACM_BULK_EP_MPS
+	default 32 if $(dt_chosen_enabled,$(CIDOO_DT_CHOSEN_STUDIO_RPC_UART))
+
+endif # BOARD_CIDOO_V75PLUS

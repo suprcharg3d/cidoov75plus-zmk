@@ -1,0 +1,5 @@
+description: Increase CIDOO V75 Plus TFT LCD idle timeout
+
+compatible: "cidoo,behavior-lcd-to-up"
+
+include: zero_param.yaml

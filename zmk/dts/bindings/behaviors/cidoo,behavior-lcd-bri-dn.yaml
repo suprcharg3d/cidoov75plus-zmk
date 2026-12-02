@@ -1,0 +1,5 @@
+description: Decrease CIDOO V75 Plus TFT LCD brightness
+
+compatible: "cidoo,behavior-lcd-bri-dn"
+
+include: zero_param.yaml
